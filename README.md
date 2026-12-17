@@ -134,3 +134,15 @@ npx --yes serve .
 3. Paste your **Google Sheet URL** (shared as *Anyone with the link → Viewer*, tab `Sheet1`) into ClimatePulse and click **Connect & Run Automation**:
    - **First:** ClimatePulse calls the n8n Webhook (`POST http://localhost:5678/webhook/climate-sync`) to fetch weather, generate the Gemini summary, and append the first row immediately, then refreshes the dashboard.
    - **Every 30 minutes after:** n8n's **Schedule Trigger (Every 30 Mins)** automatically runs and appends to the same connected Spreadsheet ID saved in workflow static data.
+
+
+demo:
+<img width="1751" height="186" alt="Screenshot 2026-12-17 143755" src="https://github.com/user-attachments/assets/20ddc994-44d3-4ade-85c1-b45530dd3438" />
+
+<img width="1073" height="473" alt="Screenshot 2026-12-17 143654" src="https://github.com/user-attachments/assets/36b6f51b-50f8-4901-9820-53d1e720bc62" />
+
+<img width="943" height="455" alt="Screenshot 2026-12-17 143641" src="https://github.com/user-attachments/assets/0eaa6bdf-d93e-4cb3-ab14-1acf04460ed9" />
+
+<img width="1165" height="936" alt="Screenshot 2026-12-17 143633" src="https://github.com/user-attachments/assets/b123fb32-f98c-4232-81dd-0f5edcd82c79" />
+
+
