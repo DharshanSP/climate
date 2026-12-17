@@ -41,8 +41,9 @@ Include brief practical advice (such as carrying an umbrella, staying hydrated, 
 
 ---
 
-## 3. Live Execution Notes (Fill in after running in n8n)
+## 3. Live Execution & Debugging Steps
 
-- **Test Run Timestamp:** *(Add timestamp after first manual test)*
-- **Credential / API Troubleshooting Observed:** *(Note any OAuth redirect URI, API key activation delay, or Gemini model selection adjustments made in n8n)*
-- **Google Sheet Link:** *(Paste your Google Sheet URL here)*
+- **OpenWeatherMap `401 Invalid API key`:** Newly generated OpenWeatherMap keys returned `401` initially until activation completed (~10–20 minutes later, verified live at `27.29 °C` for `Bengaluru,IN`).
+- **Google OAuth `403 access_denied`:** Resolved by adding `s.p.darshan0417@gmail.com` under **Test users** in Google Cloud Console (**OAuth consent screen / Audience**).
+- **Gemini `404 Not Found` (`models/gemini-2.5-flash-lite`):** Google Generative AI API rejected `gemini-2.5-flash-lite` as unavailable for new users and instructed upgrading to `models/gemini-3.5-flash-lite`. Updated the **Google Gemini Chat Model** node to `models/gemini-3.5-flash-lite`.
+- **Google Sheet Link:** `https://docs.google.com/spreadsheets/d/18rTkrgx6uMKUYtjqSSPJ291tv7vA3zR4WeHsqZo_QH0/edit?usp=sharing`
