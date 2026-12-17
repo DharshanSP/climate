@@ -1,0 +1,100 @@
+================================================================================
+PROMPT HISTORY & DEBUGGING LOG
+Task: n8n Workflow Automation with APIs (OpenWeatherMap + Gemini AI + Google Sheets)
+Repository: https://github.com/DharshanSP/climate.git
+Google Sheet: https://docs.google.com/spreadsheets/d/18rTkrgx6uMKUYtjqSSPJ291tv7vA3zR4WeHsqZo_QH0/edit?usp=sharing
+================================================================================
+
+1. MAJOR AI PROMPTS USED DURING DEVELOPMENT
+--------------------------------------------------------------------------------
+
+[Prompt 1 - Initial n8n Workflow Build]
+"Build an n8n workflow that integrates APIs to automate weather data collection and AI-powered summaries:
+- Fetch current weather data using the OpenWeatherMap API (Bengaluru, IN, metric units)
+- Extract temperature, humidity, weather condition, wind speed, and city name
+- Use Gemini AI API to generate a short weather summary
+- Store all weather records in Google Sheets
+- Run automatically every 30 minutes
+Deliverables: exported n8n workflow JSON, Google Sheet link, screenshots/demo, and prompt history."
+
+[Prompt 2 - Local Setup & GitHub Repository]
+"Start local n8n instance and push the workflow JSON and documentation to https://github.com/DharshanSP/climate.git, plus provide a detailed setup guide."
+
+[Prompt 3 - Web Frontend Dashboard UI]
+"Build a separate web frontend UI (ClimatePulse: index.html, styles.css, app.js) to display stored weather records, KPIs, trend chart, and Gemini AI summaries from Google Sheets."
+
+[Prompt 4 - Immediate Trigger on Sheet Connect + 30-Minute Schedule]
+"When adding a Google Sheet URL in the UI, first run the n8n automation immediately to log the initial weather record, and then continue running automatically every 30 minutes."
+
+[Prompt 5 - Architecture Documentation]
+"Add a system and workflow architecture diagram and breakdown to README.md."
+
+
+2. IN-WORKFLOW GEMINI LLM PROMPT (Generate Weather Summary Node)
+--------------------------------------------------------------------------------
+Node: @n8n/n8n-nodes-langchain.chainLlm (with Google Gemini Chat Model: models/gemini-3.5-flash-lite, temperature: 0.4)
+
+Prompt Template:
+  You are a concise weather assistant. Write a short, clear 1-2 sentence weather
+  summary based strictly on the following live weather metrics:
+
+  - City: {{ $json.city_name }}
+  - Temperature: {{ $json.temperature_c }} °C
+  - Humidity: {{ $json.humidity_pct }}%
+  - Condition: {{ $json.weather_condition }}
+  - Wind Speed: {{ $json.wind_speed_ms }} m/s
+
+  Include brief practical advice (such as carrying an umbrella, staying hydrated,
+  or wearing a light layer) if relevant. Output plain text only and do not invent numbers.
+
+Design Rationale:
+- Grounds the LLM strictly in extracted API metrics to prevent hallucinated numbers.
+- Enforces 1-2 plain-text sentences so Google Sheets rows remain clean and uniform.
+
+
+3. ARCHITECTURE & DESIGN DECISIONS
+--------------------------------------------------------------------------------
+- Metric Units Fix: In n8n-nodes-base.openWeatherMap (v1), the unit parameter is
+  `format: "metric"` (not `options.units`), preventing Kelvin temperature responses.
+- Preserving Fields Across the LLM Node: Because `@n8n/n8n-nodes-langchain.chainLlm`
+  only outputs generated text, `Extract Weather Fields` (before LLM) and
+  `Format Sheet Record` (after LLM) preserve and combine all 7 columns:
+  Timestamp, City, Temperature (°C), Humidity (%), Weather Condition,
+  Wind Speed (m/s), and AI Summary.
+- Instant + 30-Min Dual Execution: Added `Connect Sheet Webhook` (POST /webhook/climate-sync)
+  alongside `Schedule Trigger (Every 30 Mins)` and a Code node (`Resolve Sheet & City`)
+  that saves the connected Spreadsheet ID in `$getWorkflowStaticData('global')`.
+
+
+4. DEBUGGING STEPS & ISSUES RESOLVED
+--------------------------------------------------------------------------------
+1) Local n8n Startup (npx EPERM/EBUSY on Windows + Node v24):
+   - Issue: Running `npx --yes n8n` failed with Windows EPERM/EBUSY directory
+     cleanup locks in npm-cache\_npx.
+   - Fix: Started Docker Desktop and launched the official n8n container
+     (`docker.n8n.io/n8nio/n8n` on port 5678 with persistent `n8n_data` volume),
+     verified HTTP 200 on http://localhost:5678.
+
+2) OpenWeatherMap API Key (`401 Invalid API key`):
+   - Issue: Initial API call returned `{"cod":401,"message":"Invalid API key"}`.
+   - Fix: Waited for OpenWeatherMap's newly generated key activation window (~10-20
+     minutes) and re-verified live response (`27.29 °C` for `Bengaluru,IN`).
+
+3) Google Sheets OAuth2 (`Error 403: access_denied`):
+   - Issue: Google blocked OAuth sign-in because the app was in Testing status.
+   - Fix: Added `s.p.darshan0417@gmail.com` under Test Users in Google Cloud
+     Console (Google Auth Platform / OAuth consent screen -> Audience), enabled
+     Google Sheets API & Google Drive API, and configured the redirect URI
+     `http://localhost:5678/rest/oauth2-credential/callback`.
+
+4) Google Gemini Model (`404 Not Found` on `models/gemini-2.5-flash-lite`):
+   - Issue: Google Generative AI API rejected `models/gemini-2.5-flash-lite` as
+     no longer available to new users and recommended `models/gemini-3.5-flash-lite`.
+   - Fix: Updated the Google Gemini Chat Model node and workflow JSON to
+     `models/gemini-3.5-flash-lite`.
+
+5) Google Sheet Schema & Public Read Access:
+   - Verified the Sheet CSV endpoint (`gviz/tq?tqx=out:csv&sheet=Sheet1`) returned
+     HTTP 200 and ensured Row 1 headers (`A1:G1`) match `Format Sheet Record`
+     output keys for `autoMapInputData` appending and ClimatePulse dashboard sync.
+================================================================================
