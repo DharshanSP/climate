@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClimatePulse — n8n Weather &amp; Gemini AI Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-orb bg-orb-1" aria-hidden="true"></div>
+  <div class="bg-orb bg-orb-2" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v2M4.93 4.93l1.41 1.41M20 12h2M17.66 17.66l1.41 1.41M2 12h2M6.34 17.66l-1.41 1.41M17.66 6.34l1.41-1.41" />
+            <circle cx="12" cy="12" r="4" />
+            <path d="M8 18a4 4 0 0 0 8 0" />
+          </svg>
+        </div>
+        <div>
+          <h1>ClimatePulse</h1>
+          <p class="subtitle">n8n OpenWeatherMap + Gemini AI + Google Sheets Monitor</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="statusBadge" class="status-pill status-demo">
+          <span class="status-dot"></span>
+          <span id="statusText">Sample Data</span>
+        </span>
+        <button id="refreshBtn" class="btn btn-secondary" type="button" title="Refresh records">
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    <section class="connect-card" aria-label="Google Sheet Connection">
+      <form id="connectForm" class="connect-form">
+        <div class="input-group">
+          <label for="sheetInput">Google Sheet URL, Spreadsheet ID, or Published CSV Link</label>
+          <input
+            id="sheetInput"
+            type="text"
+            placeholder="https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+            autocomplete="off"
+          />
+        </div>
+        <div class="connect-buttons">
+          <button type="submit" class="btn btn-primary">Connect Sheet</button>
+          <button id="demoBtn" type="button" class="btn btn-ghost">Load Sample Data</button>
+        </div>
+      </form>
+      <div class="connect-meta">
+        <span>Sheet must be shared as <strong>Anyone with the link → Viewer</strong> (tab <code>Sheet1</code>) or published as CSV.</span>
+        <label class="toggle-wrap">
+          <input id="autoRefreshToggle" type="checkbox" checked />
+          <span>Auto-refresh every 60s</span>
+        </label>
+      </div>
+      <p id="errorBanner" class="error-banner" hidden></p>
+    </section>
+
+    <section class="hero-grid">
+      <article class="hero-weather-card">
+        <div class="hero-header">
+          <div>
+            <span class="eyebrow">Latest Reading</span>
+            <h2 id="latestCity">—</h2>
+            <p id="latestTimestamp" class="muted">—</p>
+          </div>
+          <span id="latestConditionBadge" class="condition-chip">—</span>
+        </div>
+
+        <div class="hero-temp-row">
+          <div class="temp-display">
+            <span id="latestTemp">—</span><span class="temp-unit">°C</span>
+          </div>
+          <div class="hero-metrics">
+            <div class="mini-metric">
+              <span class="mini-label">Humidity</span>
+              <strong id="latestHumidity">—</strong>
+            </div>
+            <div class="mini-metric">
+              <span class="mini-label">Wind Speed</span>
+              <strong id="latestWind">—</strong>
+            </div>
+            <div class="mini-metric">
+              <span class="mini-label">Schedule</span>
+              <strong>Every 30 min</strong>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="ai-summary-card">
+        <div class="ai-header">
+          <span class="ai-badge">Gemini AI Summary</span>
+          <span id="aiModelTag" class="muted">models/gemini-2.5-flash</span>
+        </div>
+        <blockquote id="latestSummary" class="ai-quote">
+          Waiting for weather data...
+        </blockquote>
+        <div class="ai-footer">
+          <span>Generated automatically from live OpenWeatherMap metrics</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="kpi-grid" aria-label="Summary Statistics">
+      <article class="kpi-card">
+        <span class="kpi-label">Records Logged</span>
+        <strong id="kpiCount" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Avg Temperature</span>
+        <strong id="kpiAvgTemp" class="kpi-value">—</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Min / Max Temp</span>
+        <strong id="kpiRangeTemp" class="kpi-value">—</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Avg Humidity</span>
+        <strong id="kpiAvgHumidity" class="kpi-value">—</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Avg Wind Speed</span>
+        <strong id="kpiAvgWind" class="kpi-value">—</strong>
+      </article>
+    </section>
+
+    <section class="chart-card">
+      <div class="section-header">
+        <div>
+          <h3>Temperature &amp; Humidity Trend</h3>
+          <p class="muted">Recent automated snapshots (hover points for details)</p>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><i class="dot dot-temp"></i> Temperature (°C)</span>
+          <span class="legend-item"><i class="dot dot-hum"></i> Humidity (%)</span>
+        </div>
+      </div>
+      <div id="chartContainer" class="chart-container">
+        <svg id="trendChart" viewBox="0 0 860 260" preserveAspectRatio="none" role="img" aria-label="Temperature and humidity line chart"></svg>
+        <div id="chartTooltip" class="chart-tooltip" hidden></div>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <div class="section-header">
+        <div>
+          <h3>Stored Weather Records</h3>
+          <p class="muted">Synchronized rows from Google Sheets</p>
+        </div>
+        <div class="table-controls">
+          <input id="searchInput" type="search" placeholder="Filter by city, condition, or summary..." />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>City</th>
+              <th>Temp (°C)</th>
+              <th>Humidity (%)</th>
+              <th>Condition</th>
+              <th>Wind (m/s)</th>
+              <th>AI Summary</th>
+            </tr>
+          </thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

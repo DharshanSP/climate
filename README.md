@@ -6,6 +6,7 @@ This folder contains the import-ready n8n workflow JSON and documentation for au
 
 - `weather-automation-workflow.json` — Exported/importable n8n workflow JSON.
 - `PROMPT_HISTORY.md` — Log of the AI prompts, architecture decisions, and debugging checks for submission.
+- `index.html`, `styles.css`, `app.js` — ClimatePulse web dashboard UI to visualize stored Google Sheets weather records, trends, and Gemini AI summaries.
 
 ## Workflow Architecture
 
@@ -77,3 +78,16 @@ Configure credentials on these three nodes:
    - **Google Sheet link**: Copy the shareable URL of your populated sheet.
    - **Screenshots / Loom video**: Capture the workflow canvas, a successful execution view showing node outputs, and the populated Google Sheet rows.
    - **Prompt history**: Update `PROMPT_HISTORY.md` with any extra debugging steps you encountered during live credential setup.
+
+---
+
+## ClimatePulse Web Dashboard UI
+
+Open `index.html` using a local static server (or enable **GitHub Pages** on `main` in your repository settings):
+
+```powershell
+npx --yes serve .
+```
+
+1. On first load, the dashboard displays sample Bengaluru weather records, KPI summary cards, a Temperature/Humidity trend chart, and the Gemini AI summary card.
+2. Paste your **Google Sheet URL** (shared as *Anyone with the link → Viewer*, tab `Sheet1`) or published CSV link into the connection bar and click **Connect Sheet** to view live rows from your n8n workflow.
