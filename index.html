@@ -31,13 +31,16 @@
           <span class="status-dot"></span>
           <span id="statusText">Sample Data</span>
         </span>
-        <button id="refreshBtn" class="btn btn-secondary" type="button" title="Refresh records">
+        <button id="runNowBtn" class="btn btn-primary" type="button" title="Trigger n8n automation immediately">
+          Run Automation Now
+        </button>
+        <button id="refreshBtn" class="btn btn-secondary" type="button" title="Refresh sheet records">
           Refresh
         </button>
       </div>
     </header>
 
-    <section class="connect-card" aria-label="Google Sheet Connection">
+    <section class="connect-card" aria-label="Google Sheet & n8n Connection">
       <form id="connectForm" class="connect-form">
         <div class="input-group">
           <label for="sheetInput">Google Sheet URL, Spreadsheet ID, or Published CSV Link</label>
@@ -48,18 +51,43 @@
             autocomplete="off"
           />
         </div>
+        <div class="input-group input-group-sm">
+          <label for="cityInput">City</label>
+          <input id="cityInput" type="text" value="Bengaluru,IN" placeholder="Bengaluru,IN" />
+        </div>
         <div class="connect-buttons">
-          <button type="submit" class="btn btn-primary">Connect Sheet</button>
+          <button type="submit" class="btn btn-primary">Connect &amp; Run Automation</button>
           <button id="demoBtn" type="button" class="btn btn-ghost">Load Sample Data</button>
         </div>
       </form>
-      <div class="connect-meta">
-        <span>Sheet must be shared as <strong>Anyone with the link → Viewer</strong> (tab <code>Sheet1</code>) or published as CSV.</span>
-        <label class="toggle-wrap">
-          <input id="autoRefreshToggle" type="checkbox" checked />
-          <span>Auto-refresh every 60s</span>
-        </label>
+
+      <div class="connect-advanced">
+        <div class="input-group">
+          <label for="webhookInput">n8n Webhook URL (runs immediately on connect; n8n Schedule Trigger continues every 30 mins)</label>
+          <input
+            id="webhookInput"
+            type="text"
+            value="http://localhost:5678/webhook/climate-sync"
+            placeholder="http://localhost:5678/webhook/climate-sync"
+          />
+        </div>
       </div>
+
+      <div class="connect-meta">
+        <span>Sheet must be shared as <strong>Anyone with the link → Viewer</strong> (tab <code>Sheet1</code>). Keep the n8n workflow <strong>Active</strong> for instant + 30-min runs.</span>
+        <div class="meta-controls">
+          <span id="countdownText" class="countdown-pill">30-min cycle: waiting for first run</span>
+          <label class="toggle-wrap">
+            <input id="triggerOnConnectToggle" type="checkbox" checked />
+            <span>Run automation on connect</span>
+          </label>
+          <label class="toggle-wrap">
+            <input id="autoRefreshToggle" type="checkbox" checked />
+            <span>Auto-refresh sheet (60s)</span>
+          </label>
+        </div>
+      </div>
+      <p id="noticeBanner" class="notice-banner" hidden></p>
       <p id="errorBanner" class="error-banner" hidden></p>
     </section>
 
@@ -89,7 +117,7 @@
             </div>
             <div class="mini-metric">
               <span class="mini-label">Schedule</span>
-              <strong>Every 30 min</strong>
+              <strong>Immediate + 30 min</strong>
             </div>
           </div>
         </div>

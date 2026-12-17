@@ -161,9 +161,44 @@ h1 {
 }
 
 .input-group {
-  flex: 1 1 380px;
+  flex: 1 1 360px;
   display: grid;
   gap: 6px;
+}
+
+.input-group-sm {
+  flex: 0 1 160px;
+}
+
+.connect-advanced {
+  margin-top: 12px;
+}
+
+.meta-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.countdown-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.notice-banner {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+  font-size: 0.86rem;
 }
 
 .input-group label {

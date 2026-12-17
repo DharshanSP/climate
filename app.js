@@ -1,4 +1,8 @@
 const STORAGE_KEY = "climatepulse_sheet_source";
+const WEBHOOK_STORAGE_KEY = "climatepulse_webhook_url";
+const CITY_STORAGE_KEY = "climatepulse_city";
+const NEXT_RUN_STORAGE_KEY = "climatepulse_next_run_ms";
+const THIRTY_MIN_MS = 30 * 60 * 1000;
 
 const SAMPLE_RECORDS = [
   {
@@ -56,11 +60,17 @@ const SAMPLE_RECORDS = [
 const els = {
   form: document.getElementById("connectForm"),
   sheetInput: document.getElementById("sheetInput"),
+  cityInput: document.getElementById("cityInput"),
+  webhookInput: document.getElementById("webhookInput"),
+  triggerOnConnectToggle: document.getElementById("triggerOnConnectToggle"),
   demoBtn: document.getElementById("demoBtn"),
+  runNowBtn: document.getElementById("runNowBtn"),
   refreshBtn: document.getElementById("refreshBtn"),
   autoRefreshToggle: document.getElementById("autoRefreshToggle"),
+  countdownText: document.getElementById("countdownText"),
   statusBadge: document.getElementById("statusBadge"),
   statusText: document.getElementById("statusText"),
+  noticeBanner: document.getElementById("noticeBanner"),
   errorBanner: document.getElementById("errorBanner"),
   latestCity: document.getElementById("latestCity"),
   latestTimestamp: document.getElementById("latestTimestamp"),
@@ -82,10 +92,21 @@ const els = {
 
 let allRecords = [];
 let autoRefreshTimer = null;
+let countdownTimer = null;
 
 function setStatus(mode, text) {
   els.statusBadge.className = `status-pill status-${mode}`;
   els.statusText.textContent = text;
+}
+
+function showNotice(message) {
+  if (!message) {
+    els.noticeBanner.hidden = true;
+    els.noticeBanner.textContent = "";
+    return;
+  }
+  els.noticeBanner.hidden = false;
+  els.noticeBanner.textContent = message;
 }
 
 function showError(message) {
@@ -98,6 +119,13 @@ function showError(message) {
   els.errorBanner.textContent = message;
 }
 
+function extractSheetId(rawInput) {
+  const input = (rawInput || "").trim();
+  const idMatch = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (idMatch) return idMatch[1];
+  return /^[a-zA-Z0-9-_]{20,}$/.test(input) ? input : "";
+}
+
 function buildCsvUrl(rawInput) {
   const input = rawInput.trim();
   if (!input) return null;
@@ -106,9 +134,7 @@ function buildCsvUrl(rawInput) {
     return input;
   }
 
-  const idMatch = input.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  const sheetId = idMatch ? idMatch[1] : /^[a-zA-Z0-9-_]{20,}$/.test(input) ? input : null;
-
+  const sheetId = extractSheetId(input);
   if (!sheetId) {
     throw new Error("Could not find a valid Google Spreadsheet ID or CSV URL.");
   }
@@ -421,13 +447,78 @@ function renderAll(records) {
   renderTable(sorted);
 }
 
-async function loadFromSheet(rawSource) {
+function scheduleNextCountdown() {
+  const nextRunMs = Date.now() + THIRTY_MIN_MS;
+  localStorage.setItem(NEXT_RUN_STORAGE_KEY, String(nextRunMs));
+  updateCountdownDisplay();
+}
+
+function updateCountdownDisplay() {
+  const raw = Number(localStorage.getItem(NEXT_RUN_STORAGE_KEY) || 0);
+  if (!raw) {
+    els.countdownText.textContent = "30-min cycle: waiting for first run";
+    return;
+  }
+  const diff = raw - Date.now();
+  if (diff <= 0) {
+    const next = Date.now() + THIRTY_MIN_MS;
+    localStorage.setItem(NEXT_RUN_STORAGE_KEY, String(next));
+    els.countdownText.textContent = "Next 30-min n8n run: ~30:00";
+    return;
+  }
+  const mins = Math.floor(diff / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  els.countdownText.textContent = `Next 30-min n8n run in ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+async function triggerN8nAutomation(rawSource) {
+  const webhookUrl = els.webhookInput.value.trim();
+  const city = els.cityInput.value.trim() || "Bengaluru,IN";
+  const spreadsheetId = extractSheetId(rawSource);
+
+  if (!webhookUrl) {
+    throw new Error("Enter an n8n Webhook URL (e.g. http://localhost:5678/webhook/climate-sync).");
+  }
+  if (!spreadsheetId) {
+    throw new Error("Paste a Google Sheet URL or Spreadsheet ID before running the automation.");
+  }
+
+  localStorage.setItem(WEBHOOK_STORAGE_KEY, webhookUrl);
+  localStorage.setItem(CITY_STORAGE_KEY, city);
+
+  setStatus("demo", "Running n8n...");
+  showNotice("Running n8n workflow (OpenWeatherMap → Gemini AI → Google Sheets)...");
+
+  const res = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      spreadsheetId,
+      sheetUrl: rawSource.trim(),
+      city
+    })
+  });
+
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => "");
+    throw new Error(
+      `n8n Webhook returned HTTP ${res.status}. Make sure the updated workflow is imported and toggled ACTIVE in http://localhost:5678. ${bodyText}`.trim()
+    );
+  }
+
+  scheduleNextCountdown();
+  showNotice("First weather record logged to Google Sheets! n8n Schedule Trigger will continue running automatically every 30 minutes.");
+}
+
+async function loadFromSheet(rawSource, { preserveNotice = false } = {}) {
   showError("");
+  if (!preserveNotice) showNotice("");
+
   try {
     const csvUrl = buildCsvUrl(rawSource);
     if (!csvUrl) return;
 
-    setStatus("demo", "Syncing...");
+    setStatus("demo", "Syncing sheet...");
     const res = await fetch(csvUrl, { cache: "no-store" });
     if (!res.ok) {
       throw new Error(`Google Sheets returned HTTP ${res.status}. Ensure the sheet is shared as Anyone with link (Viewer).`);
@@ -443,16 +534,37 @@ async function loadFromSheet(rawSource) {
     setStatus("live", `Live Sheet (${records.length} rows)`);
     renderAll(records);
   } catch (err) {
-    setStatus("error", "Connection Failed");
+    setStatus("error", "Sheet Sync Failed");
     showError(err.message);
   }
 }
 
+async function connectAndRun(rawSource, runAutomationFirst) {
+  showError("");
+  showNotice("");
+
+  if (runAutomationFirst) {
+    try {
+      await triggerN8nAutomation(rawSource);
+    } catch (err) {
+      showNotice("");
+      showError(`Automation trigger failed (${err.message}) — loading existing sheet rows instead.`);
+      await loadFromSheet(rawSource, { preserveNotice: true });
+      return;
+    }
+  }
+
+  await loadFromSheet(rawSource, { preserveNotice: runAutomationFirst });
+}
+
 function loadSampleData() {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(NEXT_RUN_STORAGE_KEY);
   els.sheetInput.value = "";
+  showNotice("");
   showError("");
   setStatus("demo", "Sample Data");
+  updateCountdownDisplay();
   renderAll(SAMPLE_RECORDS);
 }
 
@@ -461,7 +573,7 @@ function resetAutoRefresh() {
   if (!els.autoRefreshToggle.checked) return;
   autoRefreshTimer = setInterval(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) loadFromSheet(saved);
+    if (saved) loadFromSheet(saved, { preserveNotice: true });
   }, 60000);
 }
 
@@ -472,7 +584,16 @@ els.form.addEventListener("submit", (e) => {
     showError("Paste a Google Sheet URL, Spreadsheet ID, or Published CSV link first.");
     return;
   }
-  loadFromSheet(val);
+  connectAndRun(val, els.triggerOnConnectToggle.checked);
+});
+
+els.runNowBtn.addEventListener("click", () => {
+  const val = els.sheetInput.value.trim() || localStorage.getItem(STORAGE_KEY) || "";
+  if (!val) {
+    showError("Paste your Google Sheet URL first, then click Connect & Run Automation.");
+    return;
+  }
+  connectAndRun(val, true);
 });
 
 els.demoBtn.addEventListener("click", loadSampleData);
@@ -484,6 +605,12 @@ els.refreshBtn.addEventListener("click", () => {
 els.searchInput.addEventListener("input", () => renderTable(allRecords));
 els.autoRefreshToggle.addEventListener("change", resetAutoRefresh);
 
+const savedWebhook = localStorage.getItem(WEBHOOK_STORAGE_KEY);
+if (savedWebhook) els.webhookInput.value = savedWebhook;
+
+const savedCity = localStorage.getItem(CITY_STORAGE_KEY);
+if (savedCity) els.cityInput.value = savedCity;
+
 const savedSource = localStorage.getItem(STORAGE_KEY);
 if (savedSource) {
   els.sheetInput.value = savedSource;
@@ -491,4 +618,7 @@ if (savedSource) {
 } else {
   loadSampleData();
 }
+
+updateCountdownDisplay();
+countdownTimer = setInterval(updateCountdownDisplay, 1000);
 resetAutoRefresh();

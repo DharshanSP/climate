@@ -90,4 +90,7 @@ npx --yes serve .
 ```
 
 1. On first load, the dashboard displays sample Bengaluru weather records, KPI summary cards, a Temperature/Humidity trend chart, and the Gemini AI summary card.
-2. Paste your **Google Sheet URL** (shared as *Anyone with the link → Viewer*, tab `Sheet1`) or published CSV link into the connection bar and click **Connect Sheet** to view live rows from your n8n workflow.
+2. Make sure the latest `weather-automation-workflow.json` is imported and toggled **Active** in n8n (`http://localhost:5678`) with your OpenWeatherMap, Gemini, and Google Sheets credentials connected.
+3. Paste your **Google Sheet URL** (shared as *Anyone with the link → Viewer*, tab `Sheet1`) into ClimatePulse and click **Connect & Run Automation**:
+   - **First:** ClimatePulse calls the n8n Webhook (`POST http://localhost:5678/webhook/climate-sync`) to fetch weather, generate the Gemini summary, and append the first row immediately, then refreshes the dashboard.
+   - **Every 30 minutes after:** n8n's **Schedule Trigger (Every 30 Mins)** automatically runs and appends to the same connected Spreadsheet ID saved in workflow static data.
