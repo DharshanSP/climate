@@ -8,15 +8,55 @@ This folder contains the import-ready n8n workflow JSON and documentation for au
 - `PROMPT_HISTORY.md` — Log of the AI prompts, architecture decisions, and debugging checks for submission.
 - `index.html`, `styles.css`, `app.js` — ClimatePulse web dashboard UI to visualize stored Google Sheets weather records, trends, and Gemini AI summaries.
 
-## Workflow Architecture
+## System & Workflow Architecture
 
-1. **Schedule Trigger (Every 30 Mins)** (`n8n-nodes-base.scheduleTrigger`) — Runs the workflow automatically every 30 minutes.
-2. **When clicking 'Test workflow'** (`n8n-nodes-base.manualTrigger`) — Allows one-click manual execution while testing.
-3. **Fetch Weather (OpenWeatherMap)** (`n8n-nodes-base.openWeatherMap`) — Fetches current weather for `Bengaluru,IN` in `metric` (°C, m/s) units.
-4. **Extract Weather Fields** (`n8n-nodes-base.set`) — Extracts `timestamp`, `city_name`, `temperature_c`, `humidity_pct`, `weather_condition`, and `wind_speed_ms`.
-5. **Generate Weather Summary (Gemini)** (`@n8n/n8n-nodes-langchain.chainLlm`) + **Google Gemini Chat Model** (`@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `models/gemini-2.5-flash`) — Generates a concise 1–2 sentence weather summary with practical advice.
-6. **Format Sheet Record** (`n8n-nodes-base.set`) — Combines the extracted weather fields and the AI summary into clean sheet columns.
-7. **Append to Google Sheets** (`n8n-nodes-base.googleSheets`) — Appends each record to `Sheet1` using automatic column mapping.
+```mermaid
+flowchart LR
+    UI["ClimatePulse Web UI (index.html)"]
+    WH["Connect Sheet Webhook (POST /webhook/climate-sync)"]
+    SCH["Schedule Trigger (Every 30 Mins)"]
+    MAN["Manual Trigger (Test workflow)"]
+    RES["Resolve Sheet & City (Code Node + Static Data)"]
+    OWM["Fetch Weather (OpenWeatherMap API - Metric)"]
+    EXT["Extract Weather Fields (Set Node)"]
+    LLM["Generate Weather Summary (Basic LLM Chain)"]
+    GEM["Google Gemini Chat Model (models/gemini-3.5-flash-lite)"]
+    FMT["Format Sheet Record (Set Node)"]
+    GS["Append to Google Sheets (Sheet1)"]
+    SHEET[("Google Sheets (Sheet1)")]
+
+    UI -->|"1. Connect Sheet (runs immediately)"| WH
+    WH --> RES
+    SCH -->|"2. Auto-run every 30 mins"| RES
+    MAN --> RES
+    RES --> OWM
+    OWM --> EXT
+    EXT --> LLM
+    GEM -.->|"ai_languageModel"| LLM
+    LLM --> FMT
+    FMT --> GS
+    GS -->|"Append row"| SHEET
+    SHEET -->|"CSV sync (gviz/tq)"| UI
+```
+
+### Architecture Breakdown
+
+1. **Triggers (3 Entry Points):**
+   - **Connect Sheet Webhook** (`n8n-nodes-base.webhook`): Receives `{ spreadsheetId, sheetUrl, city }` from the ClimatePulse UI when you connect a sheet, running the pipeline immediately.
+   - **Schedule Trigger (Every 30 Mins)** (`n8n-nodes-base.scheduleTrigger`): Automatically executes the pipeline every 30 minutes when the workflow is active.
+   - **When clicking 'Test workflow'** (`n8n-nodes-base.manualTrigger`): Allows one-click testing in the n8n editor.
+2. **State & Routing — Resolve Sheet & City** (`n8n-nodes-base.code`):
+   - Extracts the Spreadsheet ID from the incoming URL/ID, persists it in `$getWorkflowStaticData('global')` for future 30-minute scheduled runs, and passes `{ spreadsheetId, city }` downstream.
+3. **Weather Collection — Fetch Weather (OpenWeatherMap)** (`n8n-nodes-base.openWeatherMap`):
+   - Queries OpenWeatherMap Current Weather API in `metric` units (°C, m/s) for the configured city (`Bengaluru,IN` by default).
+4. **Normalization — Extract Weather Fields** (`n8n-nodes-base.set`):
+   - Extracts `timestamp`, `city_name`, `temperature_c`, `humidity_pct`, `weather_condition`, and `wind_speed_ms`.
+5. **AI Summarization — Generate Weather Summary + Google Gemini Chat Model** (`@n8n/n8n-nodes-langchain.chainLlm` + `lmChatGoogleGemini`):
+   - Uses `models/gemini-3.5-flash-lite` (`temperature: 0.4`) to generate a grounded 1–2 sentence summary with practical advice.
+6. **Storage — Format Sheet Record & Append to Google Sheets** (`n8n-nodes-base.set` → `n8n-nodes-base.googleSheets`):
+   - Maps all 7 fields (`Timestamp`, `City`, `Temperature (°C)`, `Humidity (%)`, `Weather Condition`, `Wind Speed (m/s)`, `AI Summary`) to `Sheet1` using automatic column mapping.
+7. **Visualization — ClimatePulse Dashboard** (`index.html`, `styles.css`, `app.js`):
+   - Triggers the initial webhook run on connect, displays KPI cards, the latest Gemini AI summary, an SVG Temperature & Humidity trend chart, a searchable records table, and auto-refreshes from the public Google Sheet CSV feed.
 
 ---
 
@@ -63,10 +103,10 @@ Configure credentials on these three nodes:
    - Create an **OpenWeatherMap API** credential with your API key from [openweathermap.org/api](https://openweathermap.org/api).
 2. **Google Gemini Chat Model**:
    - Create a **Google Gemini (PaLM) Api** credential using your API key from [aistudio.google.com](https://aistudio.google.com/).
-   - If your API key uses a different Gemini model availability, select `models/gemini-2.5-flash` or `models/gemini-2.0-flash` from the **Model** dropdown.
+   - Select `models/gemini-3.5-flash-lite` (or an active Gemini Flash model available to your key) from the **Model** dropdown.
 3. **Append to Google Sheets**:
-   - Create a **Google Sheets OAuth2 API** credential in Google Cloud Console (enable Google Sheets API & Google Drive API, add `http://localhost:5678/rest/oauth2-credential/callback` as an Authorized Redirect URI).
-   - Paste your **Spreadsheet ID** into the **Document** field (replace `REPLACE_WITH_GOOGLE_SPREADSHEET_ID`).
+   - Create a **Google Sheets OAuth2 API** credential in Google Cloud Console (enable Google Sheets API & Google Drive API, add `http://localhost:5678/rest/oauth2-credential/callback` as an Authorized Redirect URI, and add your email under **Test users**).
+   - The **Document** field dynamically uses `{{ $('Resolve Sheet & City').item.json.spreadsheetId }}` (falling back to the default Spreadsheet ID in **Resolve Sheet & City**).
 
 ### 5. Test, Activate, and Export Final Deliverable
 
